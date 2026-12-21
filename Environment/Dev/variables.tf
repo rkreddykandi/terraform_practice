@@ -21,3 +21,13 @@ variable "vnets" {
   }))
   default = {}
 }
+
+variable "subnets" {
+  type = map(object({
+    name               = string
+    address_prefixes   = list(string)
+    resource_group_key = string
+    vnet_key           = string
+  }))
+  default = {}
+}

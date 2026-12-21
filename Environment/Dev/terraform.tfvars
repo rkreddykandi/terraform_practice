@@ -39,3 +39,32 @@ vnets = {
     }
   }
 }
+
+
+subnets = {
+  subnet_1 = {
+    name               = "snet-web-dev-01"
+    address_prefixes   = ["10.0.1.0/24"]
+    resource_group_key = "resource_group_1"
+    vnet_key           = "vnet_1"
+  }
+  subnet_2 = {
+    name               = "snet-app-dev-01"
+    address_prefixes   = ["10.0.2.0/24"]
+    resource_group_key = "resource_group_1"
+    vnet_key           = "vnet_1"
+  }
+  subnet_3 = {
+    name               = "snet-db-dev-01"
+    address_prefixes   = ["10.0.3.0/24"]
+    resource_group_key = "resource_group_1"
+    vnet_key           = "vnet_1"
+  }
+  subnet_4 = {
+    name               = "snet-mgmt-dev-01"
+    address_prefixes   = ["10.0.4.0/24"]
+    resource_group_key = "resource_group_1"
+    vnet_key           = "vnet_1"
+  }
+}
+

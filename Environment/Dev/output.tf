@@ -18,3 +18,22 @@ output "resource_group_tags" {
     rg_key => rg_value.tags
   }
 }
+
+output "vnet_details" {
+  value = {
+    for vnet_key, vnet_value in module.vnet : vnet_key => {
+      id   = vnet_value.vnet_id
+      name = vnet_value.vnet_name
+    }
+  }
+}
+
+
+output "subnet_details" {
+  value = {
+    for subnet_key, subnet_value in module.subnet : subnet_key => {
+      id   = subnet_value.subnet_id
+      name = subnet_value.subnet_name
+    }
+  }
+}

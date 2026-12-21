@@ -30,3 +30,14 @@ module "vnet" {
   resource_group_name = module.resource_group[each.value.resource_group_key].resource_group_name
   tags                = each.value.tags
 }
+
+
+module "subnet" {
+  for_each = var.subnets
+  source   = "../../Modules/subnet"
+
+  subnet_name          = each.value.name
+  address_prefixes     = each.value.address_prefixes
+  resource_group_name  = module.resource_group[each.value.resource_group_key].resource_group_name
+  virtual_network_name = module.vnet[each.value.vnet_key].vnet_name
+}
