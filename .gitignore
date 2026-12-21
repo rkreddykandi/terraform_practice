@@ -1,0 +1,28 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+terraform.exe
+
+# VS Code workspace settings and cache
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# Local History for VS Code
+.history/
+
+# Built Visual Studio Code Extensions
+*.vsix
+
+# Logs and temporary OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Secrets and environment variables
+.env
+.env.*
