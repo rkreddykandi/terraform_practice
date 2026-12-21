@@ -17,4 +17,12 @@ resource_group_name = {
       Owner       = "Ramakrishna Reddy"
     }
   }
+  manual_rg = {
+    name     = "rg_created_manually_Dev"
+    location = "southindia"
+    tag = {
+      Environment = "Dev"
+      Owner       = "Ramakrishna Reddy"
+    }
+  }
 }
