@@ -18,3 +18,15 @@ module "resource_group" {
   tags = each.value.tag
   //tags = merge(var.common_tags, each.value.tag)
 }
+
+
+module "vnet" {
+  for_each = var.vnets
+  source   = "../../Modules/vnet"
+
+  vnet_name           = each.value.name
+  location            = each.value.location
+  address_space       = each.value.address_space
+  resource_group_name = module.resource_group[each.value.resource_group_key].resource_group_name
+  tags                = each.value.tags
+}

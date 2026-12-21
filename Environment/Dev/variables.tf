@@ -11,3 +11,13 @@ variable "resource_group_name" {
   }))
   default = {}
 }
+variable "vnets" {
+  type = map(object({
+    name               = string
+    location           = string
+    address_space      = list(string)
+    resource_group_key = string
+    tags               = map(string)
+  }))
+  default = {}
+}

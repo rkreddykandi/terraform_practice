@@ -9,7 +9,7 @@ resource_group_name = {
       Owner       = "Ramakrishna Reddy"
     }
   }
-   resource_group_2 = {
+  resource_group_2 = {
     name     = "rg2"
     location = "central india"
     tag = {
@@ -21,6 +21,19 @@ resource_group_name = {
     name     = "rg_created_manually_Dev"
     location = "southindia"
     tag = {
+      Environment = "Dev"
+      Owner       = "Ramakrishna Reddy"
+    }
+  }
+}
+
+vnets = {
+  vnet_1 = {
+    name               = "vnet-dev-01"
+    location           = "southindia"
+    address_space      = ["10.0.0.0/16"]
+    resource_group_key = "resource_group_1"
+    tags = {
       Environment = "Dev"
       Owner       = "Ramakrishna Reddy"
     }
