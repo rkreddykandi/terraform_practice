@@ -68,3 +68,29 @@ subnets = {
   }
 }
 
+storage_accounts = {
+  storage_account_1 = {
+    name                     = "stgsampledb01"
+    location                 = "southindia"
+    account_tier             = "Standard"
+    account_replication_type = "LRS"
+    account_kind             = "StorageV2"
+    resource_group_key       = "resource_group_1"
+    tags = {
+      Environment = "Dev"
+      Owner       = "Ramakrishna Reddy"
+    }
+  }
+    storage_account_2 = {
+    name                     = "stgdevtfstate01"
+    location                 = "southindia"
+    account_tier             = "Standard"
+    account_replication_type = "LRS"
+    account_kind             = "StorageV2"
+    resource_group_key       = "resource_group_2"
+    tags = {
+      Environment = "Dev"
+      Owner       = "Ramakrishna Reddy"
+    }
+ }
+}

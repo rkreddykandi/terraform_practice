@@ -37,3 +37,14 @@ output "subnet_details" {
     }
   }
 }
+
+output "storage_account_details" {
+  value = {
+    for sa_key, sa_value in module.storage_account : sa_key => {
+      id   = sa_value.storage_account_id
+      name = sa_value.storage_account_name
+      blob_endpoint = sa_value.primary_blob_endpoint
+
+    }
+  }
+}
