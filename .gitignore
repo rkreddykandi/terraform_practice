@@ -1,8 +1,11 @@
 # Terraform
 **/.terraform/*
+**/.terraform/
 *.tfstate
 *.tfstate.*
 terraform.exe
+*tfplan*
+*.exe
 
 # VS Code workspace settings and cache
 .vscode/*
