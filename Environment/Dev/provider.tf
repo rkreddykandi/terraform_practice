@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.17.3"
+  required_version = ">= 1.17.3" #optional line to specify the minimum version of terraform required to run this configuration
 
   required_providers {
     azurerm = {
