@@ -45,3 +45,12 @@ variable "storage_accounts" {
   }))
   default = {}
 }
+
+variable "storage_containers" {
+  type = map(object({
+    name                  = string
+    storage_account_key   = string
+    container_access_type = optional(string, "private")
+  }))
+  default = {}
+}

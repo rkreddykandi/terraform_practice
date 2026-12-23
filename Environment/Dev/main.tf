@@ -55,3 +55,12 @@ module "storage_account" {
   resource_group_name      = module.resource_group[each.value.resource_group_key].resource_group_name
   tags                     = each.value.tags
 }
+
+module "storage_container" {
+  for_each = var.storage_containers
+  source   = "../../Modules/storage_container"
+
+  container_name        = each.value.name
+  storage_account_id    = module.storage_account[each.value.storage_account_key].storage_account_id
+  container_access_type = each.value.container_access_type
+}
