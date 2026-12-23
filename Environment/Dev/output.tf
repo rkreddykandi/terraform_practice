@@ -48,3 +48,12 @@ output "storage_account_details" {
     }
   }
 }
+
+output "storage_container_details" {
+  value = {
+    for sc_key, sc_value in module.storage_container : sc_key => {
+      id   = sc_value.container_id
+      name = sc_value.container_name
+    }
+  }
+}

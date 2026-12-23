@@ -94,3 +94,13 @@ storage_accounts = {
     }
  }
 }
+
+storage_containers = {
+  tfstate_container = {
+    name                  = "tfstate"
+    storage_account_key   = "storage_account_2" 
+    # this is the key of the storage account "stgdevtfstate01" defined in the storage_accounts variable
+    container_access_type = "private"
+  }
+}
+
