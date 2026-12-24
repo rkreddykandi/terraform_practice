@@ -34,14 +34,14 @@ resource_group_name = {
     }
   }
 
-resource_group-2_devops = {
-    name     = "rg2-devops"
-    location = "central india"
-    tag = {
-      Environment = "Dev"
-      Owner       = "Ramakrishna Reddy"
-    }
-  }
+# resource_group-2_devops = {
+#     name     = "rg2-devops"
+#     location = "central india"
+#     tag = {
+#       Environment = "Dev"
+#       Owner       = "Ramakrishna Reddy"
+#     }
+#   }
 }
 
 vnets = {
