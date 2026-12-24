@@ -25,7 +25,7 @@ resource_group_name = {
       Owner       = "Ramakrishna Reddy"
     }
   }
-  resource_group_1 = {
+  resource_group-1_devops = {
     name     = "rg1-devops"
     location = "central india"
     tag = {
