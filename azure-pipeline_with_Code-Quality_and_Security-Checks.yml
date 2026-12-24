@@ -1,0 +1,236 @@
+# ==============================================================================
+# TRIGGER CONFIGURATION (Continuous Integration)
+# Action: Watches the 'main' branch for merged changes inside 'Environment/Dev'
+#         or shared 'Modules'.
+# Result: Automatically starts this pipeline whenever Dev infrastructure or
+#         reusable modules are updated on 'main'.
+# ==============================================================================
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - Environment/Dev/*
+      - Modules/*
+
+# ==============================================================================
+# PULL REQUEST (PR) VALIDATION TRIGGER
+# Action: Watches open Pull Requests targeting 'main' that modify files inside
+#         'Environment/Dev' or shared 'Modules'.
+# Result: Automatically runs Stage 1 (Quality, Security & Plan) BEFORE code is
+#         merged so reviewers catch secrets, errors, and misconfigurations early.
+# ==============================================================================
+pr:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - Environment/Dev/*
+      - Modules/*
+
+# ==============================================================================
+# AGENT POOL & VARIABLES
+# ==============================================================================
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  - group: terraform-dev-vars
+  - name: WorkingDirectory
+    value: '$(System.DefaultWorkingDirectory)/Environment/Dev'
+
+# ==============================================================================
+# PIPELINE STAGES
+# ==============================================================================
+stages:
+  # ----------------------------------------------------------------------------
+  # STAGE 1: CODE QUALITY, SECURITY & TERRAFORM PLAN (DEV)
+  # Purpose: Run secret scanning, formatting, linting, and IaC security checks
+  #          before validating and generating the saved 'dev.tfplan' artifact.
+  # ----------------------------------------------------------------------------
+  - stage: Plan
+    displayName: 'Quality, Security & Plan (Dev)'
+    jobs:
+      - job: PlanJob
+        displayName: 'Secrets, Fmt, Lint, Security & Plan'
+        steps:
+          # Action: Installs the latest Terraform CLI binary on the agent.
+          # Result: Makes 'terraform' available for fmt, init, validate, and plan.
+          - task: TerraformInstaller@1
+            displayName: 'Install Terraform'
+            inputs:
+              terraformVersion: 'latest'
+
+          # --------------------------------------------------------------------
+          # CHECK 1: GITLEAKS (Secret & Credential Detection)
+          # Action: Scans repository files for hardcoded secrets, storage access
+          #         keys, SAS tokens, client secrets, or private keys.
+          # Result: Immediately fails the build if any sensitive credential is
+          #         accidentally committed in '.tf' or '.tfvars' files.
+          # --------------------------------------------------------------------
+          - bash: |
+              curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz -o gitleaks.tar.gz
+              tar -xzf gitleaks.tar.gz gitleaks
+              sudo mv gitleaks /usr/local/bin/
+              rm -f gitleaks.tar.gz
+              gitleaks detect --source="$(System.DefaultWorkingDirectory)" --no-git --verbose
+            displayName: 'Secret Scan (Gitleaks)'
+            workingDirectory: '$(System.DefaultWorkingDirectory)'
+
+          # --------------------------------------------------------------------
+          # CHECK 2: TERRAFORM FORMAT CHECK (Code Style)
+          # Action: Checks formatting across the entire repo (-recursive) without
+          #         modifying files (-check), printing exact diffs if any fail.
+          # Result: Fails the build if any '.tf' file in Environment/Dev or Modules
+          #         was not formatted with 'terraform fmt'.
+          # --------------------------------------------------------------------
+          - bash: |
+              terraform fmt -check -recursive -diff
+            displayName: 'Check Terraform Formatting (fmt)'
+            workingDirectory: '$(System.DefaultWorkingDirectory)'
+
+          # --------------------------------------------------------------------
+          # CHECK 3: TFLINT (Terraform & Azure Linter)
+          # Action: Installs TFLint, enables the Azure ('azurerm') ruleset plugin,
+          #         and scans both 'Environment/Dev' and 'Modules'.
+          # Result: Catches invalid Azure SKUs, deprecated syntax, and unused
+          #         variables before running 'terraform plan'.
+          # --------------------------------------------------------------------
+          - bash: |
+              curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+              cat <<EOF > .tflint.hcl
+              plugin "azurerm" {
+                enabled = true
+                version = "0.27.0"
+                source  = "github.com/terraform-linters/tflint-ruleset-azurerm"
+              }
+              EOF
+              tflint --init
+              tflint --chdir="$(WorkingDirectory)"
+              tflint --chdir="$(System.DefaultWorkingDirectory)/Modules" --recursive
+            displayName: 'Run TFLint (Azure Linting)'
+            workingDirectory: '$(System.DefaultWorkingDirectory)'
+
+          # --------------------------------------------------------------------
+          # CHECK 4: TRIVY IAC SCANNER (Successor to tfsec)
+          # Action: Installs Aqua Trivy and scans Terraform configurations for
+          #         HIGH and CRITICAL Azure security misconfigurations.
+          # Result: Reports security flaws (e.g., unencrypted storage, open ports).
+          #         Uses '--exit-code 0' initially so warnings are visible in logs
+          #         without blocking your practice run; change to '--exit-code 1'
+          #         to enforce strict blocking.
+          # --------------------------------------------------------------------
+          - bash: |
+              curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+              trivy config --severity HIGH,CRITICAL --exit-code 0 "$(WorkingDirectory)"
+              trivy config --severity HIGH,CRITICAL --exit-code 0 "$(System.DefaultWorkingDirectory)/Modules"
+            displayName: 'Run Trivy Security Scan (tfsec successor)'
+            workingDirectory: '$(System.DefaultWorkingDirectory)'
+
+          # --------------------------------------------------------------------
+          # CHECK 5: CHECKOV (Policy & Compliance Static Analysis)
+          # Action: Installs Checkov and scans 'Environment/Dev' and 'Modules'
+          #         against CIS & Azure security benchmarks.
+          # Result: Provides detailed compliance checks alongside Trivy. Uses
+          #         '--soft-fail' initially so you can review findings first.
+          # --------------------------------------------------------------------
+          - bash: |
+              pip install --quiet checkov
+              checkov -d "$(WorkingDirectory)" -d "$(System.DefaultWorkingDirectory)/Modules" --framework terraform --soft-fail
+            displayName: 'Run Checkov Compliance Scan'
+            workingDirectory: '$(System.DefaultWorkingDirectory)'
+
+          # Action: Initializes backend remote state and downloads providers/modules.
+          # Result: Connects to 'stgdevtfstate01' and prepares '.terraform/'.
+          - task: TerraformTask@5
+            displayName: 'Terraform init'
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: '$(WorkingDirectory)'
+              backendServiceArm: 'AzureDevops-Azure-Connection'
+              backendAzureRmResourceGroupName: '$(backendResourceGroup)'
+              backendAzureRmStorageAccountName: '$(backendStorageAccount)'
+              backendAzureRmContainerName: '$(backendContainer)'
+              backendAzureRmKey: '$(backendKey)'
+
+          # Action: Validates Terraform syntax and internal configuration consistency.
+          # Result: Stops the pipeline if any resource block or variable is invalid.
+          - task: TerraformTask@5
+            displayName: 'Terraform validate'
+            inputs:
+              provider: 'azurerm'
+              command: 'validate'
+              workingDirectory: '$(WorkingDirectory)'
+
+          # Action: Generates and saves the binary execution plan to 'dev.tfplan'.
+          # Result: Previews exact resource changes and freezes them for Apply.
+          - task: TerraformTask@5
+            displayName: 'Terraform plan'
+            inputs:
+              provider: 'azurerm'
+              command: 'plan'
+              workingDirectory: '$(WorkingDirectory)'
+              commandOptions: '-out=$(Build.ArtifactStagingDirectory)/dev.tfplan'
+              environmentServiceNameAzureRM: 'AzureDevops-Azure-Connection'
+
+          # Action: Publishes 'dev.tfplan' to Azure DevOps pipeline artifact storage.
+          # Result: Preserves the plan file across the approval gate for Stage 2.
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish dev.tfplan artifact'
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/dev.tfplan'
+              artifact: 'tfplan'
+              publishLocation: 'pipeline'
+
+  # ----------------------------------------------------------------------------
+  # STAGE 2: TERRAFORM APPLY (DEV) — WITH PULL REQUEST GUARD
+  # Purpose: Excludes Apply during Pull Requests; enforces manual approval and
+  #          deploys the saved 'dev.tfplan' after merging into 'main'.
+  # ----------------------------------------------------------------------------
+  - ${{ if ne(variables['Build.Reason'], 'PullRequest') }}:
+    - stage: Apply
+      displayName: 'Terraform Apply (Dev)'
+      dependsOn: Plan
+      condition: succeeded()
+      jobs:
+        - deployment: ApplyJob
+          displayName: 'Apply Saved Plan to Dev'
+          environment: 'Dev'
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - checkout: self
+
+                  - download: current
+                    artifact: 'tfplan'
+                    displayName: 'Download dev.tfplan artifact'
+
+                  - task: TerraformInstaller@1
+                    displayName: 'Install Terraform'
+                    inputs:
+                      terraformVersion: 'latest'
+
+                  - task: TerraformTask@5
+                    displayName: 'Terraform init'
+                    inputs:
+                      provider: 'azurerm'
+                      command: 'init'
+                      workingDirectory: '$(WorkingDirectory)'
+                      backendServiceArm: 'AzureDevops-Azure-Connection'
+                      backendAzureRmResourceGroupName: '$(backendResourceGroup)'
+                      backendAzureRmStorageAccountName: '$(backendStorageAccount)'
+                      backendAzureRmContainerName: '$(backendContainer)'
+                      backendAzureRmKey: '$(backendKey)'
+
+                  - task: TerraformTask@5
+                    displayName: 'Terraform apply'
+                    inputs:
+                      provider: 'azurerm'
+                      command: 'apply'
+                      workingDirectory: '$(WorkingDirectory)'
+                      commandOptions: '$(Pipeline.Workspace)/tfplan/dev.tfplan'
+                      environmentServiceNameAzureRM: 'AzureDevops-Azure-Connection'
