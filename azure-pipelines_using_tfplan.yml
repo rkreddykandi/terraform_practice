@@ -25,13 +25,13 @@ pool:
 
 # ==============================================================================
 # VARIABLES
-# Action: Loads remote state backend details from the 'terraform-dev-vars'
+# Action: Loads remote state backend details from the 'terraform-dev-variables'
 #         Variable Group and defines the Dev Terraform folder path.
 # Result: Keeps storage account/container names centralized and avoids repeating
 #         the folder path across every Terraform task.
 # ==============================================================================
 variables:
-  - group: terraform-dev-vars
+  - group: terraform-dev-variables
   - name: WorkingDirectory
     value: '$(System.DefaultWorkingDirectory)/Environment/Dev'
 
