@@ -6,6 +6,7 @@
 #         reusable modules are updated on 'main'. Ignores changes to other
 #         folders (like Prod or README) to prevent unnecessary Dev runs.
 # ==============================================================================
+# Runs AFTER code is merged into 'main'
 trigger:
   branches:
     include:
@@ -14,6 +15,17 @@ trigger:
     include:
       - Environment/Dev/*
       - Modules/*
+
+# Runs BEFORE code is merged when a PR is opened against 'main'
+pr:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - Environment/Dev/*
+      - Modules/*
+
 
 # ==============================================================================
 # AGENT POOL
@@ -119,22 +131,24 @@ stages:
   # Purpose: Enforce a manual approval gate and deploy the exact saved plan.
   # Runs only after 'Plan' completes and succeeds.
   # ----------------------------------------------------------------------------
-  - stage: Apply
-    displayName: 'Terraform Apply (Dev)'
-    dependsOn: Plan
-    condition: succeeded()
+  # Only include the Apply stage when the build is NOT a Pull Request
+  - ${{ if ne(variables['Build.Reason'], 'PullRequest') }}:
+    - stage: Apply
+      displayName: 'Terraform Apply (Dev)'
+      dependsOn: Plan
+      condition: succeeded()
 
-    jobs:
+      jobs:
       # Action: Uses a 'deployment' job linked to the 'Dev' Azure DevOps Environment.
       # Result: Automatically pauses the pipeline and notifies designated approvers.
       #         Execution resumes only after someone clicks 'Approve' in Azure DevOps.
-      - deployment: ApplyJob
-        displayName: 'Apply Saved Plan to Dev'
-        environment: 'Dev'
+        - deployment: ApplyJob
+          displayName: 'Apply Saved Plan to Dev'
+          environment: 'Dev'
         
-        strategy:
+          strategy:
           # 'runOnce' executes the deployment steps sequentially a single time.
-          runOnce:
+           runOnce:
             deploy:
               steps:
                 # Action: Explicitly downloads the Git repository onto this new agent.
