@@ -1,0 +1,183 @@
+# ==============================================================================
+# TRIGGER CONFIGURATION (Continuous Integration)
+# Action: Watches the 'main' branch for merged changes inside 'Environment/Dev'
+#         or shared 'Modules'.
+# Result: Automatically starts this pipeline whenever Dev infrastructure or
+#         reusable modules are updated on 'main'. Ignores changes to other
+#         folders (like Prod or README) to prevent unnecessary Dev runs.
+# ==============================================================================
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - Environment/Dev/*
+      - Modules/*
+
+# ==============================================================================
+# AGENT POOL
+# Action: Requests a fresh Microsoft-hosted Linux virtual machine for each job.
+# Result: Gives every stage a clean, isolated environment to run Terraform CLI.
+# ==============================================================================
+pool:
+  vmImage: 'ubuntu-latest'
+
+# ==============================================================================
+# VARIABLES
+# Action: Loads remote state backend details from the 'terraform-dev-variables'
+#         Variable Group and defines the Dev Terraform folder path.
+# Result: Keeps storage account/container names centralized and avoids repeating
+#         the folder path across every Terraform task.
+# ==============================================================================
+variables:
+  - group: terraform-dev-variables
+  - name: WorkingDirectory
+    value: '$(System.DefaultWorkingDirectory)/Environment/Dev'
+
+# ==============================================================================
+# PIPELINE STAGES
+# Overview: Splits the workflow into two isolated stages:
+#   1. Plan  -> Validates code, previews changes, and saves a binary plan file.
+#   2. Apply -> Pauses for manual approval, then deploys the exact saved plan.
+# ==============================================================================
+stages:
+  # ----------------------------------------------------------------------------
+  # STAGE 1: TERRAFORM PLAN (DEV)
+  # Purpose: Verify syntax, calculate infrastructure changes, and store the
+  #          plan artifact before touching any Azure resources.
+  # ----------------------------------------------------------------------------
+  - stage: Plan
+    displayName: 'Terraform Plan (Dev)'
+    jobs:
+      - job: PlanJob
+        displayName: 'Init, Validate & Plan'
+        steps:
+          # Action: Downloads and installs the latest Terraform binary on the agent.
+          # Result: Ensures the 'terraform' CLI command is available for subsequent steps.
+          - task: TerraformInstaller@1
+            displayName: 'Install Terraform'
+            inputs:
+              terraformVersion: 'latest'
+
+          # Action: Initializes the working directory, downloads the 'azurerm' provider,
+          #         links local modules, and connects to the Azure Storage remote backend.
+          # Result: Locks and reads the existing 'dev.terraform.tfstate' file so Terraform
+          #         knows what resources already exist in Azure.
+          - task: TerraformTask@5
+            displayName: 'Terraform init'
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: '$(WorkingDirectory)'
+              backendServiceArm: 'AzureDevops-Azure-Connection'
+              backendAzureRmResourceGroupName: '$(backendResourceGroup)'
+              backendAzureRmStorageAccountName: '$(backendStorageAccount)'
+              backendAzureRmContainerName: '$(backendContainer)'
+              backendAzureRmKey: '$(backendKey)'
+
+          # Action: Checks whether the Terraform files are syntactically valid and
+          #         internally consistent (e.g., valid variable types and attributes).
+          # Result: Fails the pipeline immediately if there is a configuration typo
+          #         before making API calls to Azure.
+          - task: TerraformTask@5
+            displayName: 'Terraform validate'
+            inputs:
+              provider: 'azurerm'
+              command: 'validate'
+              workingDirectory: '$(WorkingDirectory)'
+
+          # Action: Compares your Terraform code against live Azure state and writes
+          #         the exact execution plan to 'dev.tfplan' in the staging folder.
+          # Result: Prints what will be added, changed, or destroyed, and saves the
+          #         exact binary plan so Apply cannot drift from what was reviewed.
+          - task: TerraformTask@5
+            displayName: 'Terraform plan'
+            inputs:
+              provider: 'azurerm'
+              command: 'plan'
+              workingDirectory: '$(WorkingDirectory)'
+              # What it does: Tells Terraform to save its binary execution plan to a file named dev.tfplan inside Azure DevOps's built-in staging directory ($(Build.ArtifactStagingDirectory)), rather than just printing it to the console and throwing it away.
+              # Why it matters: Without -out=..., running terraform apply later creates a brand-new plan at runtime. Saving the plan guarantees that what you review and approve is 100% identical to what gets deployed.
+              commandOptions: '-out=$(Build.ArtifactStagingDirectory)/dev.tfplan'
+              environmentServiceNameAzureRM: 'AzureDevops-Azure-Connection'
+
+          # Action: Uploads 'dev.tfplan' from the temporary Plan VM to Azure DevOps
+          #         cloud storage under the artifact name 'tfplan'.
+          # Result: Preserves the plan file after this VM is destroyed so the Apply
+          #         stage can download and execute it later.
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish dev.tfplan artifact'  
+            inputs:
+              # Every stage in Azure Pipelines runs on a brand-new virtual machine—as soon as the Plan stage finishes, its VM is destroyed along with all local files. Publishing the artifact keeps dev.tfplan alive while the pipeline waits for your approval.
+              targetPath: '$(Build.ArtifactStagingDirectory)/dev.tfplan'
+              artifact: 'tfplan'
+              publishLocation: 'pipeline'
+
+  # ----------------------------------------------------------------------------
+  # STAGE 2: TERRAFORM APPLY (DEV)
+  # Purpose: Enforce a manual approval gate and deploy the exact saved plan.
+  # Runs only after 'Plan' completes and succeeds.
+  # ----------------------------------------------------------------------------
+  - stage: Apply
+    displayName: 'Terraform Apply (Dev)'
+    dependsOn: Plan
+    condition: succeeded()
+
+    jobs:
+      # Action: Uses a 'deployment' job linked to the 'Dev' Azure DevOps Environment.
+      # Result: Automatically pauses the pipeline and notifies designated approvers.
+      #         Execution resumes only after someone clicks 'Approve' in Azure DevOps.
+      - deployment: ApplyJob
+        displayName: 'Apply Saved Plan to Dev'
+        environment: 'Dev'
+        
+        strategy:
+          # 'runOnce' executes the deployment steps sequentially a single time.
+          runOnce:
+            deploy:
+              steps:
+                # Action: Explicitly downloads the Git repository onto this new agent.
+                # Result: Required because deployment jobs do not clone code by default;
+                #         makes 'Environment/Dev' and '../../Modules' available on disk.
+                - checkout: self
+
+                # Action: Retrieves the 'tfplan' artifact published in Stage 1.
+                # Result: Places 'dev.tfplan' at '$(Pipeline.Workspace)/tfplan/dev.tfplan'.
+                - download: current
+                  artifact: 'tfplan'
+                  displayName: 'Download dev.tfplan artifact'
+
+                # Action: Installs Terraform on this brand-new Apply virtual machine.
+                # Result: Prepares the fresh agent to run Terraform commands.
+                - task: TerraformInstaller@1
+                  displayName: 'Install Terraform'
+                  inputs:
+                    terraformVersion: 'latest'
+
+                # Action: Re-initializes providers, local modules, and remote state on
+                #         the new Apply agent.
+                # Result: Recreates the '.terraform' directory required before running apply.
+                - task: TerraformTask@5
+                  displayName: 'Terraform init'
+                  inputs:
+                    provider: 'azurerm'
+                    command: 'init'
+                    workingDirectory: '$(WorkingDirectory)'
+                    backendServiceArm: 'AzureDevops-Azure-Connection'
+                    backendAzureRmResourceGroupName: '$(backendResourceGroup)'
+                    backendAzureRmStorageAccountName: '$(backendStorageAccount)'
+                    backendAzureRmContainerName: '$(backendContainer)'
+                    backendAzureRmKey: '$(backendKey)'
+
+                # Action: Executes the saved 'dev.tfplan' file against your Azure subscription.
+                # Result: Provisions/updates the exact Azure resources from the Plan stage
+                #         without needing '-auto-approve' and updates the remote state file.
+                - task: TerraformTask@5
+                  displayName: 'Terraform apply'
+                  inputs:
+                    provider: 'azurerm'
+                    command: 'apply'
+                    workingDirectory: '$(WorkingDirectory)'
+                    commandOptions: '$(Pipeline.Workspace)/tfplan/dev.tfplan'
+                    environmentServiceNameAzureRM: 'AzureDevops-Azure-Connection'
