@@ -37,7 +37,7 @@ pool:
   vmImage: 'ubuntu-latest'
 
 variables:
-  - group: terraform-dev-vars
+  - group: terraform-dev-variables
   - name: WorkingDirectory
     value: '$(System.DefaultWorkingDirectory)/Environment/Dev'
 
