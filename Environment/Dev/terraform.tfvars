@@ -25,6 +25,14 @@ resource_group_name = {
       Owner       = "Ramakrishna Reddy"
     }
   }
+  resource_group_1 = {
+    name     = "rg1-devops"
+    location = "central india"
+    tag = {
+      Environment = "Dev"
+      Owner       = "Ramakrishna Reddy"
+    }
+  }
 }
 
 vnets = {
