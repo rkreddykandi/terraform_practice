@@ -93,13 +93,17 @@ stages:
 
           # --------------------------------------------------------------------
           # CHECK 3: TFLINT (Terraform & Azure Linter)
-          # Action: Installs TFLint, enables the Azure ('azurerm') ruleset plugin,
-          #         and scans both 'Environment/Dev' and 'Modules'.
+          # Action: Downloads the official TFLint Linux binary from GitHub Releases,
+          #         enables the Azure ('azurerm') ruleset plugin, and scans both
+          #         'Environment/Dev' and 'Modules'.
           # Result: Catches invalid Azure SKUs, deprecated syntax, and unused
           #         variables before running 'terraform plan'.
           # --------------------------------------------------------------------
           - bash: |
-              curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+              curl -sSLO https://github.com/terraform-linters/tflint/releases/latest/download/tflint_linux_amd64.zip
+              unzip -o tflint_linux_amd64.zip
+              sudo install -c -v tflint /usr/local/bin/
+              rm -f tflint tflint_linux_amd64.zip
               cat <<EOF > .tflint.hcl
               plugin "azurerm" {
                 enabled = true
@@ -112,6 +116,7 @@ stages:
               tflint --chdir="$(System.DefaultWorkingDirectory)/Modules" --recursive
             displayName: 'Run TFLint (Azure Linting)'
             workingDirectory: '$(System.DefaultWorkingDirectory)'
+
 
           # --------------------------------------------------------------------
           # CHECK 4: TRIVY IAC SCANNER (Successor to tfsec)
