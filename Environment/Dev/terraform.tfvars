@@ -34,14 +34,14 @@ resource_group_name = {
     }
   }
 
-# resource_group-2_devops = {
-#     name     = "rg2-devops"
-#     location = "central india"
-#     tag = {
-#       Environment = "Dev"
-#       Owner       = "Ramakrishna Reddy"
-#     }
-#   }
+  # resource_group-2_devops = {
+  #     name     = "rg2-devops"
+  #     location = "central india"
+  #     tag = {
+  #       Environment = "Dev"
+  #       Owner       = "Ramakrishna Reddy"
+  #     }
+  #   }
 }
 
 vnets = {
@@ -98,7 +98,7 @@ storage_accounts = {
       Owner       = "Ramakrishna Reddy"
     }
   }
-    storage_account_2 = {
+  storage_account_2 = {
     name                     = "stgdevtfstate01"
     location                 = "southindia"
     account_tier             = "Standard"
@@ -109,13 +109,13 @@ storage_accounts = {
       Environment = "Dev"
       Owner       = "Ramakrishna Reddy"
     }
- }
+  }
 }
 
 storage_containers = {
   tfstate_container = {
-    name                  = "tfstate"
-    storage_account_key   = "storage_account_2" 
+    name                = "tfstate"
+    storage_account_key = "storage_account_2"
     # this is the key of the storage account "stgdevtfstate01" defined in the storage_accounts variable
     container_access_type = "private"
   }

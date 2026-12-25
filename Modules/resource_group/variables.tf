@@ -4,12 +4,12 @@ variable "resource_group_name" {
 }
 
 variable "location" {
-   type        = string
-   description = "The location/region where the resource group is created."
+  type        = string
+  description = "The location/region where the resource group is created."
 }
 
 variable "tags" {
-   type        = map(string)
-   default     = {}
-   description = "A mapping of tags to assign to the resource."
+  type        = map(string)
+  default     = {}
+  description = "A mapping of tags to assign to the resource."
 }
